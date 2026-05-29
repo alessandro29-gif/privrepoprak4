@@ -570,19 +570,170 @@ _(Steps & Code Snippets, Screenshot, Full Code)_
 Jelaskan langkah-langkah yang dilakukan dan berikan potongan kode dari langkah-langkah yang kalian jelaskan jika ada.  
 _Explain the steps performed and include relevant code snippets from the steps you describe if applicable._
 
-- 
+```
+const char *ext = strrchr(de->d_name, '.');
+if (ext == NULL || strcmp(ext, ".txt") != 0) continue;
+```
+Penjelasan:
+DIgunakan untuk mengecek ekstensi tiap tiap file, bakalan fokus ke .txt aja
+
+```
+const char *ext = strrchr(fpath, '.');
+if (ext == NULL || strcmp(ext, ".txt") != 0) return -ENOENT;
+```
+DIgunakan untuk mengecek ekstensi tiap tiap file, bakalan fokus ke .txt aja
 
 ### Screenshot _(Screenshot)_
 Masukkan screenshot hasil eksekusi program atau proses yang relevan.  
 _Insert screenshots of program execution results or other relevant processes._
 
-- 
+- <img width="802" height="76" alt="image" src="https://github.com/user-attachments/assets/14a34e48-9012-4d5b-8d89-5510425d9910" />
 
 ### Kode Penuh _(Full Code)_
 Masukkan kode lengkap yang digunakan untuk menyelesaikan bagian ini.  
 _Insert the full source code used to solve this section._
 
-- 
+- mirror.fs
+```
+#define FUSE_USE_VERSION 28
+#include <fuse.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <dirent.h>
+#include <errno.h>
+#include <sys/time.h>
+
+static const char *dirpath = "/home/bagas/reports";
+static int xmpgetattrr(const char *path, struct stat *stbuf) {
+int res;
+char fpath[1000];
+const char *filename = strrchr(path, '/');
+filename = filename ? filename + 1 : path;
+if (strncmp(filename, "LAPORAN_", 8) == 0) {
+const char *realname = filename + 8;
+const char *ext = strrchr(realname, '.');
+if (ext == NULL || strcmp(ext, ".txt") != 0) return -ENOENT;
+snprintf(fpath, sizeof(fpath), "%s/%s", dirpath, realname);
+} 
+else {
+sprintf(fpath, "%s%s", dirpath, path);
+}
+res = lstat(fpath, stbuf);
+if (res == -1) return -errno;
+return 0;
+}
+
+static int xmpreaddirectry(const char *path, void *buf, fuse_fill_dir_t filler, off_t offset, struct fuse_file_info *fi) {
+char fpath[1000];
+if (strcmp(path, "/") == 0) {
+path = dirpath;
+sprintf(fpath, "%s", path);
+} else {
+sprintf(fpath, "%s%s", dirpath, path);
+}
+
+DIR *dp;
+struct dirent *de;
+(void) offset;
+(void) fi;
+
+dp = opendir(fpath);
+if (dp == NULL) return -errno;
+while ((de = readdir(dp)) != NULL) {
+if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) continue;
+const char *ext = strrchr(de->d_name, '.');
+if (ext == NULL || strcmp(ext, ".txt") != 0) continue;
+struct stat st;
+memset(&st, 0, sizeof(st));
+st.st_ino  = de->d_ino;
+st.st_mode = de->d_type << 12;
+char prefixed[1000];
+snprintf(prefixed, sizeof(prefixed), "LAPORAN_%s", de->d_name);
+if (filler(buf, prefixed, &st, 0)) break;
+}
+closedir(dp);
+return 0;
+}
+
+static int xmpread(const char *path, char *buf, size_t size, off_t offset, struct fuse_file_info *fi) {
+char fpath[1000];
+const char *filename = strrchr(path, '/');
+filename = filename ? filename + 1 : path;
+if (strncmp(filename, "LAPORAN_", 8) == 0) {
+const char *realname = filename + 8;
+snprintf(fpath, sizeof(fpath), "%s/%s", dirpath, realname);
+} 
+else {
+sprintf(fpath, "%s%s", dirpath, path);
+}
+int fd;
+int res;
+(void) fi;
+fd = open(fpath, O_RDONLY);
+ if (fd == -1) return -errno;
+ res = pread(fd, buf, size, offset);
+if (res == -1) res = -errno;
+ close(fd);
+return res;
+}
+static int xmpwrite(const char *path, const char *buf, size_t size,
+off_t offset, struct fuse_file_info *fi) {
+return -EROFS;
+}
+static int xmpcr(const char *path, mode_t mode,
+struct fuse_file_info *fi) {
+return -EROFS;
+}
+static int xmpdirect(const char *path, mode_t mode) {
+return -EROFS;
+}
+
+static int xmpunlink(const char *path) {
+return -EROFS;
+}
+
+static int xmprmd(const char *path) {
+return -EROFS;
+}
+
+static int xmprename(const char *from, const char *to) {
+return -EROFS;
+}
+
+static int xmpchmod(const char *path, mode_t mode) {
+return -EROFS;
+}
+static int xmpchown(const char *path, uid_t uid, gid_t gid) {
+return -EROFS;
+}
+static int xmptruncate(const char *path, off_t size) {
+return -EROFS;
+}
+static int xmpmkn(const char *path, mode_t mode, dev_t rdev) {
+return -EROFS;
+}
+static struct fuse_operations xmp_oper = {
+.getattr  = xmpgetattrr,
+ .readdir  = xmpreaddirectry,
+.read     = xmpread,
+.write    = xmpwrite,
+.create   = xmpcr,
+.mkdir    = xmpdirect,
+.unlink   = xmpunlink,
+ .rmdir    = xmprmd,
+.rename   = xmprename,
+.chmod    = xmpchmod,
+.chown    = xmpchown,
+.truncate = xmptruncate,
+ .mknod    = xmpmkn,
+};
+int main(int argc, char *argv[]) {
+umask(0);
+return fuse_main(argc, argv, &xmp_oper, NULL);
+}
+```
 
 ---
 
